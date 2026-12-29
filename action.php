@@ -71,11 +71,18 @@ class action_plugin_translation extends ActionPlugin
             in_array(act_clean($ACT), ['show', 'recent', 'diff', 'edit', 'preview', 'source', 'subscribe'])
         ) {
             $locale = $this->helper->getLangPart($id ?? '');
-            $_SESSION[DOKU_COOKIE]['translationlc'] = $locale; // IDs always reset the language
+            if (defined('NOSESSION') || !headers_sent() || session_status() === PHP_SESSION_ACTIVE) {
+                $session = $this->getSession();
+                if ($locale !== '') {
+                    $session->set('lc', $locale); // IDs always reset the language
+                } elseif ($session->has('lc')) {
+                    $session->set('lc', null);
+                }
+            }
         } elseif ($INPUT->has('lang')) {
             $locale = $INPUT->str('lang');
         } else {
-            $locale = $_SESSION[DOKU_COOKIE]['translationlc'] ?? '';
+            $locale = $this->getSession()->get('lc', '');
         }
 
         // ensure a valid locale was given by using it as fake ID
