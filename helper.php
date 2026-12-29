@@ -100,12 +100,25 @@ class helper_plugin_translation extends Plugin
     public function getBrowserLang()
     {
         global $conf;
+        global $INPUT;
+
+        $accept = $INPUT->server->str('HTTP_ACCEPT_LANGUAGE');
+        if ($accept === '') {
+            return false;
+        }
+
         $langs = $this->translations;
-        if (!in_array($conf['lang'], $langs)) {
+        if (!in_array($conf['lang'], $langs, true)) {
             $langs[] = $conf['lang'];
         }
-        $rx = '/(^|,|:|;|-)(' . implode('|', $langs) . ')($|,|:|;|-)/i';
-        if (preg_match($rx, $_SERVER['HTTP_ACCEPT_LANGUAGE'], $match)) {
+        $langs = array_values(array_filter($langs, static fn($l) => $l !== ''));
+        if ($langs === []) {
+            return false;
+        }
+
+        $quoted = array_map(static fn($l) => preg_quote($l, '/'), $langs);
+        $rx = '/(^|,|:|;|-)(' . implode('|', $quoted) . ')($|,|:|;|-)/i';
+        if (preg_match($rx, $accept, $match)) {
             return strtolower($match[2]);
         }
         return false;
@@ -165,7 +178,12 @@ class helper_plugin_translation extends Plugin
         if ($checkact && (!isset($ACT) || act_clean($ACT) != 'show')) return false;
         if ($this->translationNs && strpos($id, (string) $this->translationNs) !== 0) return false;
         $skiptrans = trim($this->getConf('skiptrans'));
-        if ($skiptrans && preg_match('/' . $skiptrans . '/ui', ':' . $id)) return false;
+        if ($skiptrans !== '') {
+            $escaped = preg_replace('/(?<!\\\\)((?:\\\\\\\\)*)\//', '$1\/', $skiptrans);
+            if (@preg_match('/' . $escaped . '/ui', ':' . $id) === 1) {
+                return false;
+            }
+        }
         $meta = p_get_metadata($id);
         if (!empty($meta['plugin']['translation']['notrans'])) return false;
 
@@ -196,6 +214,18 @@ class helper_plugin_translation extends Plugin
     }
 
     /**
+     * Check whether a page exists, is not hidden, and is readable by the current user
+     */
+    public function isReadablePage(string $id): bool
+    {
+        $clean = cleanID($id);
+        return $clean !== ''
+            && !isHiddenPage($clean)
+            && auth_quickaclcheck($clean) >= AUTH_READ
+            && page_exists($clean, '', false);
+    }
+
+    /**
      * Returns a list of (lc => link) for all existing translations of a page
      *
      * @param $id
@@ -210,7 +240,7 @@ class helper_plugin_translation extends Plugin
         foreach ($this->translations as $t) {
             if ($t == $lc) continue; //skip self
             [$link, $name] = $this->buildTransID($t, $idpart);
-            if (page_exists($link)) {
+            if ($this->isReadablePage($link)) {
                 $result[$name] = $link;
             }
         }
@@ -282,7 +312,7 @@ class helper_plugin_translation extends Plugin
     {
         [$target, $lang] = $this->buildTransID($lc, $idpart);
         $target = cleanID($target);
-        $exists = page_exists($target, '', false);
+        $exists = $this->isReadablePage($target);
 
         $text = '';
         $attr = [
@@ -334,6 +364,7 @@ class helper_plugin_translation extends Plugin
 
         // compare modification times
         [$orig, ] = $this->buildTransID($this->defaultlang, $idpart);
+        if (!$this->isReadablePage($orig)) return;
         $origfn = wikiFN($orig);
         if ($INFO['lastmod'] >= @filemtime($origfn)) return;
 
@@ -394,7 +425,8 @@ class helper_plugin_translation extends Plugin
             $ndir = $tdir;
         }
 
-        if(!str_starts_with($ndir, $tdir)) {
+        $tdirNorm = rtrim($tdir, '/');
+        if ($ndir !== $tdirNorm && !str_starts_with($ndir, $tdirNorm . '/')) {
             throw new \RuntimeException(
                 "Given namespace $nns is not a subnamespace of the translation namespace $tns"
             );
@@ -407,11 +439,11 @@ class helper_plugin_translation extends Plugin
         $pages = [];
         search($pages, $basedir, 'search_allpages', [], $reldir);
 
-        return array_filter($pages, function ($page) use ($namespace) {
+        return array_filter($pages, function ($page) {
             if (
                 $this->getLangPart($page["id"]) !== $this->defaultlang ||
                 !$this->istranslatable($page["id"], false) ||
-                !page_exists($page["id"])
+                !$this->isReadablePage($page["id"])
             ) {
                 return false;
             }

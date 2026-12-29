@@ -86,7 +86,7 @@ class action_plugin_translation extends ActionPlugin
         }
 
         // ensure a valid locale was given by using it as fake ID
-        $locale = $this->helper->getLangPart("$locale:foo");
+        $locale = $this->helper->getLangPart($this->helper->translationNs . "$locale:foo");
 
         // if the language is not the default language, set the language
         if ($locale && $locale !== $conf['lang']) {
@@ -111,7 +111,7 @@ class action_plugin_translation extends ActionPlugin
                 array_key_exists('src', $event->data['script'][$i]) &&
                 strpos($event->data['script'][$i]['src'], '/lib/exe/js.php') !== false
             ) {
-                $event->data['script'][$i]['src'] .= '&lang=' . hsc($conf['lang']);
+                $event->data['script'][$i]['src'] .= '&lang=' . rawurlencode($conf['lang']);
             }
         }
     }
@@ -204,11 +204,13 @@ class action_plugin_translation extends ActionPlugin
 
         $default = $conf['lang_before_translation'] ?? $conf['lang'];
         $defaultlink = $this->helper->buildTransID($default, ($this->helper->getTransParts($ID))[1])[0];
-        $event->data['link'][] = [
-            'rel' => 'alternate',
-            'hreflang' => 'x-default',
-            'href' => wl(cleanID($defaultlink), '', true),
-        ];
+        if (cleanID($defaultlink) === cleanID($ID) || $this->helper->isReadablePage($defaultlink)) {
+            $event->data['link'][] = [
+                'rel' => 'alternate',
+                'hreflang' => 'x-default',
+                'href' => wl(cleanID($defaultlink), '', true),
+            ];
+        }
     }
 
     /**
@@ -220,48 +222,55 @@ class action_plugin_translation extends ActionPlugin
     public function handlePageTemplates(Event $event)
     {
         global $ID;
+        global $INPUT;
 
-        // load orginal content as template?
-        if ($this->getConf('copytrans') && $this->helper->istranslatable($ID, false)) {
-            // look for existing translations
-            $translations = $this->helper->getAvailableTranslations($ID);
+        $pageId = cleanID((string)($event->data['id'] ?? $ID));
+
+        // load original content as template?
+        if ($this->getConf('copytrans') && $this->helper->istranslatable($pageId, false)) {
+            // look for existing readable translations
+            $translations = $this->helper->getAvailableTranslations($pageId);
             if ($translations) {
                 // find original language (might've been provided via parameter or use first translation)
-                $orig = (string)$_REQUEST['fromlang'];
-                if (!$orig) $orig = array_key_first($translations);
+                $orig = $INPUT->str('fromlang');
+                if ($orig === '' || !isset($translations[$orig])) {
+                    $orig = array_key_first($translations);
+                }
 
-                // load file
+                // load file only after verifying read access
                 $origfile = $translations[$orig];
-                $event->data['tpl'] = io_readFile(wikiFN($origfile));
+                if ($this->helper->isReadablePage($origfile)) {
+                    $event->data['tpl'] = io_readFile(wikiFN($origfile));
 
-                // prefix with warning
-                $warn = io_readFile($this->localFN('totranslate'));
-                if ($warn) $warn .= "\n\n";
-                $event->data['tpl'] = $warn . $event->data['tpl'];
+                    // prefix with warning
+                    $warn = io_readFile($this->localFN('totranslate'));
+                    if ($warn) $warn .= "\n\n";
+                    $event->data['tpl'] = $warn . $event->data['tpl'];
 
-                // show user a choice of translations if any
-                if (count($translations) > 1) {
-                    $links = [];
-                    foreach (array_keys($translations) as $t) {
-                        $links[] = '<a href="' . wl($ID, ['do' => 'edit', 'fromlang' => $t]) . '">' .
-                            $this->helper->getLocalName($t) .
-                            '</a>';
+                    // show user a choice of translations if any
+                    if (count($translations) > 1) {
+                        $links = [];
+                        foreach (array_keys($translations) as $t) {
+                            $links[] = '<a href="' . wl($pageId, ['do' => 'edit', 'fromlang' => $t]) . '">' .
+                                hsc($this->helper->getLocalName($t)) .
+                                '</a>';
+                        }
+
+                        msg(
+                            sprintf(
+                                $this->getLang('transloaded'),
+                                hsc($this->helper->getLocalName($orig)),
+                                implode(', ', $links)
+                            )
+                        );
                     }
-
-                    msg(
-                        sprintf(
-                            $this->getLang('transloaded'),
-                            $this->helper->getLocalName($orig),
-                            implode(', ', $links)
-                        )
-                    );
                 }
             }
         }
 
         // apply placeholders
         $event->data['tpl'] = str_replace('@LANG@', $this->helper->realLC(''), $event->data['tpl']);
-        $event->data['tpl'] = str_replace('@TRANS@', $this->helper->getLangPart($ID), $event->data['tpl']);
+        $event->data['tpl'] = str_replace('@TRANS@', $this->helper->getLangPart($pageId), $event->data['tpl']);
     }
 
     /**

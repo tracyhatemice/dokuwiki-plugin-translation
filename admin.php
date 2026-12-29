@@ -34,7 +34,7 @@ class admin_plugin_translation extends AdminPlugin
 
         echo "<h1>" . $this->getLang("menu") . "</h1>";
         echo "<table id='outdated_translations' class=\"inline\">";
-        echo "<tr><th>default: $default_language</th>";
+        echo "<tr><th>default: " . hsc($default_language) . "</th>";
         if ($this->getConf('show_path')) {
             echo "<th>" . $this->getLang('path') . "</th>";
         }
@@ -42,7 +42,7 @@ class admin_plugin_translation extends AdminPlugin
             if ($t === $default_language) {
                 continue;
             }
-            echo "<th>$t</th>";
+            echo "<th>" . hsc($t) . "</th>";
         }
         echo "</tr>";
 
@@ -63,15 +63,20 @@ class admin_plugin_translation extends AdminPlugin
                 }
 
                 [$translID, ] = $helper->buildTransID($t, $idpart);
+                $cleanTranslID = cleanID($translID);
+                if (isHiddenPage($cleanTranslID) || auth_quickaclcheck($cleanTranslID) < AUTH_READ) {
+                    $row .= "<td></td>";
+                    continue;
+                }
 
                 $difflink = '';
-                if (!page_exists($translID)) {
+                if (!page_exists($cleanTranslID, '', false)) {
                     $class = "missing";
                     $title = $this->getLang("missing");
                     $showRow = true;
                 } else {
-                    $translfn = wikiFN($translID);
-                    if ($page['mtime'] > filemtime($translfn)) {
+                    $translfn = wikiFN($cleanTranslID);
+                    if ($page['mtime'] > (int)(@filemtime($translfn) ?: 0)) {
                         $class = "outdated";
                         $difflink = " <a href='";
                         $difflink .= $helper->getOldDiffLink($page["id"], $page['mtime']);
@@ -84,7 +89,7 @@ class admin_plugin_translation extends AdminPlugin
                     }
                 }
                 $row .= "<td class='$class'>" . $xhtml_renderer->internallink(
-                    $translID,
+                    $cleanTranslID,
                     $title,
                     null,
                     true

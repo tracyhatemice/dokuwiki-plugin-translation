@@ -41,20 +41,24 @@ class remote_plugin_translation extends RemotePlugin
             foreach ($helper->translations as $t) {
                 if ($t === $helper->defaultlang) continue;
                 [$translID,] = $helper->buildTransID($t, $idpart);
+                $cleanTranslID = cleanID($translID);
+                if (isHiddenPage($cleanTranslID) || auth_quickaclcheck($cleanTranslID) < AUTH_READ) {
+                    continue;
+                }
 
-                if (!page_exists($translID)) {
+                $translMtime = 0;
+                if (!page_exists($cleanTranslID, '', false)) {
                     $status = 'missing';
-                } else if ($page['mtime'] > filemtime(wikiFN($translID))) {
-                    $status = 'outdated';
                 } else {
-                    $status = '';
+                    $translMtime = (int)(@filemtime(wikiFN($cleanTranslID)) ?: 0);
+                    $status = $page['mtime'] > $translMtime ? 'outdated' : '';
                 }
 
                 if ($status) {
                     $result[] = new OutdatedTranslationApiResponse(
                         $page,
-                        cleanID($translID),
-                        filemtime(wikiFN($translID)),
+                        $cleanTranslID,
+                        $translMtime,
                         $t,
                         $status
                     );
