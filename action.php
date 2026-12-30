@@ -109,7 +109,7 @@ class action_plugin_translation extends ActionPlugin
         for ($i = 0; $i < $count; $i++) {
             if (
                 array_key_exists('src', $event->data['script'][$i]) &&
-                strpos($event->data['script'][$i]['src'], '/lib/exe/js.php') !== false
+                str_contains($event->data['script'][$i]['src'], '/lib/exe/js.php')
             ) {
                 $event->data['script'][$i]['src'] .= '&lang=' . rawurlencode($conf['lang']);
             }
