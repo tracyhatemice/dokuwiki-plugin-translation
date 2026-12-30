@@ -2,6 +2,7 @@
 
 namespace dokuwiki\plugin\translation\test;
 
+use dokuwiki\MailUtils;
 use DokuWikiTest;
 
 /**
@@ -32,9 +33,9 @@ class GeneralTest extends DokuWikiTest
         $this->assertArrayHasKey('url', $info);
 
         $this->assertEquals('translation', $info['base']);
-        $this->assertRegExp('/^https?:\/\//', $info['url']);
-        $this->assertTrue(mail_isvalid($info['email']));
-        $this->assertRegExp('/^\d\d\d\d-\d\d-\d\d$/', $info['date']);
+        $this->assertMatchesRegularExpression('/^https?:\/\//', $info['url']);
+        $this->assertTrue(MailUtils::isValid($info['email']));
+        $this->assertMatchesRegularExpression('/^\d\d\d\d-\d\d-\d\d$/', $info['date']);
         $this->assertTrue(false !== strtotime($info['date']));
     }
 
@@ -66,6 +67,10 @@ class GeneralTest extends DokuWikiTest
 
         if ($conf !== null && $meta !== null) {
             foreach ($conf as $key => $value) {
+                // translationns is intentionally disabled in conf/metadata.php (upstream #61)
+                if ($key === 'translationns') {
+                    continue;
+                }
                 $this->assertArrayHasKey(
                     $key,
                     $meta,

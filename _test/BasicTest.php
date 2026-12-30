@@ -125,6 +125,14 @@ class BasicTest extends DokuWikiTest
 
         $response = $request->get(array('id' => $input));
         $actual = $response->getHeader('Location');
+        if ($actual === []) {
+            $redirects = $response->getData('send_redirect');
+            if (is_array($redirects) && $redirects !== []) {
+                $actual = $redirects[0];
+            } elseif (is_string($redirects) && $redirects !== '') {
+                $actual = $redirects;
+            }
+        }
 
         if (is_string($actual)) {
             list(, $actual) = explode('doku.php?id=', $actual);
