@@ -76,7 +76,7 @@ class admin_plugin_translation extends AdminPlugin
                     $showRow = true;
                 } else {
                     $translfn = wikiFN($cleanTranslID);
-                    if ($page['mtime'] > (int)(@filemtime($translfn) ?: 0)) {
+                    if ($page['mtime'] > @filemtime($translfn) ?: 0) {
                         $class = "outdated";
                         $difflink = " <a href='";
                         $difflink .= $helper->getOldDiffLink($page["id"], $page['mtime']);
@@ -103,5 +103,4 @@ class admin_plugin_translation extends AdminPlugin
         }
         echo "</table>";
     }
-
 }

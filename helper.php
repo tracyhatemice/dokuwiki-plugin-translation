@@ -34,7 +34,7 @@ class helper_plugin_translation extends Plugin
         // display options
         $this->opts = $this->getConf('display');
         $this->opts = explode(',', $this->opts);
-        $this->opts = array_map('trim', $this->opts);
+        $this->opts = array_map(trim(...), $this->opts);
         $this->opts = array_fill_keys($this->opts, true);
 
         // get default translation
@@ -156,11 +156,11 @@ class helper_plugin_translation extends Plugin
         global $conf;
         if ($lc) {
             return $lc;
-        } elseif (empty($conf['lang_before_translation'])) {
-            return $conf['lang'];
-        } else {
-            return $conf['lang_before_translation'];
         }
+        if (empty($conf['lang_before_translation'])) {
+            return $conf['lang'];
+        }
+        return $conf['lang_before_translation'];
     }
 
     /**
@@ -176,7 +176,7 @@ class helper_plugin_translation extends Plugin
         global $ACT;
 
         if ($checkact && (!isset($ACT) || act_clean($ACT) != 'show')) return false;
-        if ($this->translationNs && strpos($id, (string) $this->translationNs) !== 0) return false;
+        if ($this->translationNs && !str_starts_with($id, (string) $this->translationNs)) return false;
         $skiptrans = trim($this->getConf('skiptrans'));
         if ($skiptrans !== '') {
             $escaped = preg_replace('/(?<!\\\\)((?:\\\\\\\\)*)\//', '$1\/', $skiptrans);
@@ -418,7 +418,7 @@ class helper_plugin_translation extends Plugin
         $tns = $this->getConf("translationns");
         $tdir = dirname(wikiFN("$tns:foo"));
 
-        if($namespace) {
+        if ($namespace) {
             $nns = cleanID($namespace);
             $ndir = dirname(wikiFN("$nns:foo"));
         } else {

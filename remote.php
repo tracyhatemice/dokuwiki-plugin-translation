@@ -50,7 +50,7 @@ class remote_plugin_translation extends RemotePlugin
                 if (!page_exists($cleanTranslID, '', false)) {
                     $status = 'missing';
                 } else {
-                    $translMtime = (int)(@filemtime(wikiFN($cleanTranslID)) ?: 0);
+                    $translMtime = @filemtime(wikiFN($cleanTranslID)) ?: 0;
                     $status = $page['mtime'] > $translMtime ? 'outdated' : '';
                 }
 
